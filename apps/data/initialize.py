@@ -143,17 +143,31 @@ def add_viewset(table):
 
     def destroy(self, request, *args, **kwargs):
         try:
-            res = es.get(index=data_index, doc_type="data", id=kwargs["pk"])
-            data = res["_source"]
-            data.pop("S-last-modified")
-            data["S-delete-time"] = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-            data["S-delete-people"] = request.user.username
-            res = es.create(index=deleted_data_index, doc_type="deleted-data", id=kwargs["pk"], body=data)
-            es.delete(index=data_index, doc_type="data", id=kwargs["pk"])
-            es.delete_by_query(index=record_data_index, doc_type="record-data", body={"query": {"term": {"S-data-id": kwargs["pk"]}}})
+            doc = es.get(index=data_index, doc_type="data", id=kwargs["pk"])
         except NotFoundError as exc:
             raise exceptions.ParseError("Document {} was not found in Type {} of Index {}".format(kwargs["pk"],"data", table.name))
-        return Response(res, status=status.HTTP_204_NO_CONTENT)
+        
+        data = doc["_source"]
+        data.pop("S-last-modified")
+        data["S-delete-time"] = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        data["S-delete-people"] = request.user.username
+        
+        try:
+            es.create(index=deleted_data_index, doc_type="deleted-data", id=kwargs["pk"], body=data)
+        except NotFoundError:
+            pass
+        
+        try:
+            es.delete(index=data_index, doc_type="data", id=kwargs["pk"])
+        except NotFoundError:
+            pass
+        
+        try:
+            es.delete_by_query(index=record_data_index, doc_type="record-data", body={"query": {"term": {"S-data-id": kwargs["pk"]}}})
+        except NotFoundError:
+            pass
+        
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     serializer_class = getattr(app_serializers, table.name)
     viewset = type(table.name, (mixins.ListModelMixin,
