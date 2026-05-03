@@ -1,6 +1,4 @@
 
-import re
-
 from elasticsearch.exceptions import RequestError, NotFoundError
 
 from rest_framework import viewsets, mixins
@@ -29,8 +27,13 @@ class DataLuceneViewSet(mixins.CreateModelMixin,
             if not input_indices:
                 return all_indices
             return input_indices
-        has_perm_indices = [perm_name.split(".read")[0] for perm_name in all_perm_name if re.match(
-                                            "^[a-z][a-z-0-9]*\.read", perm_name)]
+        has_perm_indices = []
+        tables_set = set(all_indices)
+        for perm_name in all_perm_name:
+            if perm_name.endswith(".read"):
+                table_name = perm_name[:-5]
+                if table_name in tables_set:
+                    has_perm_indices.append(table_name)
         if not input_indices:
             if not has_perm_indices:
                 raise exceptions.ParseError("您没有任何表读取权限 请联系管理员分配权限")
@@ -57,9 +60,9 @@ class DataLuceneViewSet(mixins.CreateModelMixin,
                             analyze_wildcard=True)
         except NotFoundError as exc:
             return Response({
-                "hits": [],
+                "total": 0,
                 "max_score": None,
-                "total": 0
+                "hits": []
             })
         except RequestError as exc:
             raise exceptions.ParseError("Search statement error: "+str(exc))
@@ -92,9 +95,9 @@ class DataDSLViewSet(DataLuceneViewSet):
                             analyze_wildcard=True)
         except NotFoundError as exc:
             return Response({
-                "hits": [],
+                "total": 0,
                 "max_score": None,
-                "total": 0
+                "hits": []
             })
         except RequestError as exc:
             raise exceptions.ParseError("Search statement error: "+str(exc))
